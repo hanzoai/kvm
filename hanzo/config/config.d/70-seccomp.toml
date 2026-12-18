@@ -1,0 +1,15 @@
+# Hanzo KVM hardened drop-in: VMM & guest seccomp enforcement (#508)
+# Enforces Cloud Hypervisor host seccomp filtering, forwards OCI seccomp
+# profiles to the guest agent, and locks down unsafe annotations/debug hooks.
+
+[hypervisor.clh]
+disable_seccomp = false
+enable_annotations = ["default_vcpus", "default_memory"]
+valid_ctlpaths = []
+
+[agent.kata]
+debug_console_enabled = false
+
+[runtime]
+disable_guest_seccomp = false
+enable_pprof = false

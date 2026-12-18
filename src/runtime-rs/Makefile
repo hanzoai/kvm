@@ -9,11 +9,11 @@
 # '##VAR VARIABLE_NAME: help about variable'
 # '##TARGET TARGET_NAME: help about target'
 PROJECT_TYPE = kata
-PROJECT_NAME = Kata Containers
+PROJECT_NAME ?= Hanzo KVM
 PROJECT_TAG = kata-containers
-PROJECT_URL = https://github.com/kata-containers
+PROJECT_URL = https://github.com/hanzoai/kvm
 PROJECT_COMPONENT = containerd-shim-kata-v2
-CONTAINERD_RUNTIME_NAME = io.containerd.kata.v2
+CONTAINERD_RUNTIME_NAME ?= io.containerd.kvm.v2
 
 include ../../utils.mk
 
@@ -1049,7 +1049,7 @@ DESTDIR ?= /
 
 GENERATED_CODE = crates/shim/src/config.rs
 
-RUNTIME_NAME=$(TARGET)
+RUNTIME_NAME ?= $(TARGET)
 RUNTIME_VERSION=$(VERSION)
 
 GENERATED_VARS = \

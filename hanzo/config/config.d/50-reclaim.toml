@@ -1,0 +1,7 @@
+# Hanzo KVM hardened drop-in: guest memory reclamation (#508)
+# Enables Cloud Hypervisor virtio-balloon free-page reporting so freed guest
+# pages are returned to the host allocator for higher multi-tenant pod density.
+
+[hypervisor.clh]
+reclaim_guest_freed_memory = true
+enable_mem_prealloc = false

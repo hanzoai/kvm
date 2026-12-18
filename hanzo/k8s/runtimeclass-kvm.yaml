@@ -1,0 +1,16 @@
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: kvm
+  labels:
+    app.kubernetes.io/name: hanzo-kvm
+    app.kubernetes.io/part-of: hanzo-kvm
+    app.kubernetes.io/component: runtimeclass
+handler: kvm
+overhead:
+  podFixed:
+    cpu: "250m"
+    memory: "130Mi"
+scheduling:
+  nodeSelector:
+    hanzo.ai/kvm: "true"

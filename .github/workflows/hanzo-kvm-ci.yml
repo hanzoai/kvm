@@ -1,0 +1,100 @@
+name: Hanzo KVM CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: hanzo-kvm-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-config:
+    name: Validate configs & scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install YAML & shell validation tools
+        run: |
+          python3 -m pip install --quiet pyyaml
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+
+      - name: Verify TOML configs, drop-ins, RuntimeClass YAML, and install.sh
+        run: make -C hanzo verify-config
+
+      - name: Dry-run installer with staged binary
+        run: |
+          mkdir -p /tmp/hanzo-kvm-test/bin /tmp/hanzo-kvm-stage
+          printf '#!/bin/sh\nexit 0\n' > /tmp/hanzo-kvm-test/bin/hanzo-kvm
+          chmod +x /tmp/hanzo-kvm-test/bin/hanzo-kvm
+          ./hanzo/install.sh \
+            --binary /tmp/hanzo-kvm-test/bin/hanzo-kvm \
+            --destdir /tmp/hanzo-kvm-stage
+          test -x /tmp/hanzo-kvm-stage/opt/hanzo-kvm/bin/hanzo-kvm
+          test -L /tmp/hanzo-kvm-stage/usr/local/bin/containerd-shim-kvm-v2
+          test -f /tmp/hanzo-kvm-stage/opt/hanzo-kvm/share/defaults/hanzo-kvm/config.d/50-reclaim.toml
+          test -f /tmp/hanzo-kvm-stage/opt/hanzo-kvm/share/defaults/hanzo-kvm/config.d/60-budget.toml
+          test -f /tmp/hanzo-kvm-stage/opt/hanzo-kvm/share/defaults/hanzo-kvm/config.d/70-seccomp.toml
+
+  build-runtime:
+    name: Build & test runtime-rs (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            make_arch: x86_64
+            runner: ubuntu-latest
+          - arch: arm64
+            make_arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            build-essential \
+            pkg-config \
+            libseccomp-dev \
+            libssl-dev \
+            protobuf-compiler \
+            python3-yaml
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: hanzo-kvm-${{ matrix.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            hanzo-kvm-${{ matrix.arch }}-
+
+      - name: Run Rust config & drop-in tests
+        run: make -C hanzo ARCH=${{ matrix.make_arch }} test-runtime
+
+      - name: Build and package Cloud Hypervisor-only runtime
+        run: make -C hanzo ARCH=${{ matrix.make_arch }} package-clh
+
+      - name: Verify runtime --version reports io.containerd.kvm.v2
+        run: |
+          ./hanzo/dist/bin/hanzo-kvm --version | tee /dev/stderr | grep -q "io.containerd.kvm.v2"
+
+      - name: Upload hanzo-kvm tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: hanzo-kvm-linux-${{ matrix.arch }}
+          path: hanzo/dist/hanzo-kvm-*-linux-${{ matrix.arch }}.tar.gz

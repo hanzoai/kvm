@@ -1,0 +1,108 @@
+# Hanzo KVM — Cloud Hypervisor default configuration
+#
+# Installed to: /opt/hanzo-kvm/share/defaults/hanzo-kvm/configuration-clh.toml
+# Node overrides: /etc/hanzo-kvm/configuration.toml or config.d/*.toml
+#
+# Cloud Hypervisor-only runtime profile (no QEMU / Firecracker / OpenVMM).
+
+[hypervisor.clh]
+path = "/opt/hanzo-kvm/bin/cloud-hypervisor"
+kernel = "/opt/hanzo-kvm/share/hanzo-kvm/vmlinux.container"
+image = "/opt/hanzo-kvm/share/hanzo-kvm/hanzo-kvm.img"
+rootfs_type = "erofs"
+vm_rootfs_driver = "virtio-blk-pci"
+firmware = ""
+
+# Restrict pod annotations to explicit resource sizing only.
+enable_annotations = ["default_vcpus", "default_memory"]
+valid_hypervisor_paths = ["/opt/hanzo-kvm/bin/cloud-hypervisor"]
+valid_ctlpaths = []
+
+kernel_params = "cgroup_no_v1=all systemd.unified_cgroup_hierarchy=1"
+
+# Static sandbox sizing defaults (overridden per pod when limits are present;
+# see config.d/60-budget.toml for fleet ceilings).
+default_vcpus = 1
+overhead_vcpus = 0.2
+default_maxvcpus = 0
+disable_nested_virtualization = true
+
+default_memory = 512
+overhead_memory = 32
+
+# Virtio-fs shared filesystem via virtiofsd.
+shared_fs = "virtio-fs"
+virtio_fs_daemon = "/opt/hanzo-kvm/libexec/virtiofsd"
+virtio_fs_cache_size = 0
+virtio_fs_queue_size = 1024
+virtio_fs_extra_args = ["-o", "announce_submounts"]
+virtio_fs_cache = "auto"
+
+default_bridges = 1
+
+# Controlled by config.d/50-reclaim.toml.
+reclaim_guest_freed_memory = false
+
+# Virtio block and network defaults.
+block_device_driver = "virtio-blk-pci"
+block_device_cache_direct = false
+disk_rate_limiter_bw_max_rate = 0
+disk_rate_limiter_bw_one_time_burst = 0
+disk_rate_limiter_ops_max_rate = 0
+disk_rate_limiter_ops_one_time_burst = 0
+queue_size = 128
+num_queues = 1
+network_queues = 1
+enable_network_offloads = false
+
+enable_mem_prealloc = false
+enable_hugepages = false
+
+# Host VMM seccomp enforcement (keep false).
+rootless = false
+disable_seccomp = false
+enable_debug = false
+disable_nesting_checks = false
+guest_hook_path = ""
+
+enable_guest_swap = false
+guest_swap_path = "/run/hanzo-kvm/swap"
+guest_swap_size_percent = 100
+guest_swap_create_threshold_secs = 60
+
+[hypervisor.clh.factory]
+enable_template = false
+template_path = "/run/hanzo-kvm/vm/template"
+
+# Note: upstream agent plugin section name remains `kata` for guest agent
+# protocol compatibility.
+[agent.kata]
+container_pipe_size = 0
+enable_debug = false
+enable_tracing = false
+debug_console_enabled = false
+dial_timeout_ms = 10
+reconnect_timeout_ms = 3000
+create_container_timeout = 30
+
+[runtime]
+name = "virt_container"
+hypervisor_name = "clh"
+agent_name = "kata"
+internetworking_model = "tcfilter"
+
+enable_debug = false
+keep_abnormal = false
+disable_guest_seccomp = false
+enable_tracing = false
+otlp_endpoint = ""
+otlp_user = ""
+otlp_password = ""
+disable_new_netns = false
+sandbox_cgroup_only = true
+emptydir_mode = "shared-fs"
+experimental = []
+enable_pprof = false
+static_sandbox_resource_mgmt = true
+sandbox_bind_mounts = []
+dan_conf = "/run/hanzo-kvm/dans"
