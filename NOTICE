@@ -1,0 +1,9 @@
+Hanzo KVM (hanzo-kvm)
+Copyright Hanzo AI Inc.
+
+This repository is derived from Kata Containers
+(https://github.com/kata-containers/kata-containers), Copyright Kata Containers
+contributors, licensed under the Apache License, Version 2.0.
+
+See LICENSE for the full Apache License 2.0 text and UPSTREAM_README.md for the
+original upstream project overview.

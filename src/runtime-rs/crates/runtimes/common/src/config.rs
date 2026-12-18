@@ -39,21 +39,25 @@ pub fn load_config_with_path(
 /// Configuration file requested by the environment or the shimv2 options. An
 /// empty path selects the first existing default configuration file.
 fn requested_config_path(option: &Option<Vec<u8>>) -> Result<String> {
+    const HANZO_KVM_CONF_FILE: &str = "HANZO_KVM_CONF_FILE";
     const KATA_CONF_FILE: &str = "KATA_CONF_FILE";
 
-    let config_path = if let Ok(path) = std::env::var(KATA_CONF_FILE) {
+    let env_config = std::env::var(HANZO_KVM_CONF_FILE)
+        .map(|p| (HANZO_KVM_CONF_FILE, p))
+        .or_else(|_| std::env::var(KATA_CONF_FILE).map(|p| (KATA_CONF_FILE, p)));
+
+    let config_path = if let Ok((var_name, path)) = env_config {
         if is_shipped_kata_config_path(&path) {
             path
         } else {
             return Err(anyhow!(
-                "invalid KATA_CONF_FILE {:?}: only shipped Kata configuration files are accepted",
-                path
+                "invalid {var_name} {path:?}: only shipped Hanzo KVM / Kata configuration files are accepted",
             ));
         }
     } else if let Some(option) = option {
         // Parse the containerd runtime options protobuf message to extract the config path.
         // The options are passed as a serialized runtimeoptions.v1.Options protobuf message
-        // from containerd's configuration (e.g., [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.kata.options]).
+        // from containerd's configuration (e.g., [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.kvm.options]).
         match <protocols::runtimeoptions::Options as ProtobufMessage>::parse_from_bytes(option) {
             Ok(opts) => opts.config_path,
             Err(e) => {
@@ -179,6 +183,21 @@ mod tests {
             "case {:?}: unexpected result for path {:?}",
             path_case,
             config_path,
+        );
+    }
+
+    #[test]
+    fn test_default_config_paths_prioritize_hanzo_kvm() {
+        let paths = TomlConfig::get_default_config_file_list();
+        assert!(paths.len() >= 6);
+        assert_eq!(paths[0], PathBuf::from("/etc/hanzo-kvm/configuration.toml"));
+        assert_eq!(
+            paths[1],
+            PathBuf::from("/opt/hanzo-kvm/share/defaults/hanzo-kvm/configuration.toml")
+        );
+        assert_eq!(
+            paths[2],
+            PathBuf::from("/usr/share/defaults/hanzo-kvm/configuration.toml")
         );
     }
 }

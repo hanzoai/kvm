@@ -1,160 +1,94 @@
-<img src="https://object-storage-ca-ymq-1.vexxhost.net/swift/v1/6e4619c416ff4bd19e1c087f27a43eea/www-images-prod/openstack-logo/kata/SVG/kata-1.svg" width="900">
+# Hanzo KVM (`hanzo-kvm`)
 
-[![CI | Publish Kata Containers payload](https://github.com/kata-containers/kata-containers/actions/workflows/payload-after-push.yaml/badge.svg)](https://github.com/kata-containers/kata-containers/actions/workflows/payload-after-push.yaml) [![Kata Containers Nightly CI](https://github.com/kata-containers/kata-containers/actions/workflows/ci-nightly.yaml/badge.svg)](https://github.com/kata-containers/kata-containers/actions/workflows/ci-nightly.yaml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/kata-containers/kata-containers/badge)](https://scorecard.dev/viewer/?uri=github.com/kata-containers/kata-containers)
+Hanzo's owned, Cloud Hypervisor-only KVM container runtime for Kubernetes and
+containerd.
 
-# Kata Containers
+> **Transitional Runtime Notice**
+>
+> `hanzoai/kvm` (`hanzo-kvm`) is Hanzo's transitional owned KVM runtime (built
+> on the upstream Rust `runtime-rs` runtime with Cloud Hypervisor, `virtiofsd`,
+> and Hanzo's hardened seccomp/reclaim/budget drop-ins) while `hanzoai/vm`'s
+> greenfield **`hanzo-container`** (`crates/hanzo-container`) crate is built and
+> benchmarked head-to-head to supersede it behind the exact same
+> `RuntimeClass: kvm` (`io.containerd.kvm.v2`, node label `hanzo.ai/kvm=true`).
+>
+> This repository is cleanly branded as **`hanzo-kvm`** so infrastructure
+> runtime ownership is unambiguous and distinct from the Hanzo Kata agentic
+> product.
 
-Welcome to Kata Containers!
+## Naming & Layout
 
-This repository is the home of the Kata Containers code for the 2.0 and newer
-releases.
+| Concept | Value |
+| --- | --- |
+| Product / package / prefix | `hanzo-kvm` (`/opt/hanzo-kvm`, `/etc/hanzo-kvm`) |
+| Kubernetes `RuntimeClass` | `kvm` (node selector `hanzo.ai/kvm=true`) |
+| containerd runtime handler | `kvm` (`io.containerd.kvm.v2`) |
+| Installed runtime binary | `/opt/hanzo-kvm/bin/hanzo-kvm` |
+| CRI discovery symlink | `/usr/local/bin/containerd-shim-kvm-v2` -> `/opt/hanzo-kvm/bin/hanzo-kvm` (fixed name required by containerd's CRI binary discovery for `io.containerd.kvm.v2`) |
+| Default config | `/opt/hanzo-kvm/share/defaults/hanzo-kvm/configuration.toml` (-> `configuration-clh.toml`) |
+| Hardened drop-ins | `/opt/hanzo-kvm/share/defaults/hanzo-kvm/config.d/{50-reclaim,60-budget,70-seccomp}.toml` |
+| Node-local overrides | `/etc/hanzo-kvm/configuration.toml` (takes precedence over `/opt/hanzo-kvm/...`) |
 
-If you want to learn about Kata Containers, visit the main
-[Kata Containers website](https://katacontainers.io).
+### Config lookup precedence
 
-## Introduction
+`hanzo-kvm` resolves its runtime configuration in the following order:
 
-Kata Containers is an open source project and community working to build a
-standard implementation of lightweight Virtual Machines (VMs) that feel and
-perform like containers, but provide the workload isolation and security
-advantages of VMs.
+1. `HANZO_KVM_CONF_FILE` (or fallback `KATA_CONF_FILE`), restricted to shipped default paths.
+2. containerd runtime `ConfigPath` option (`[plugins.*.containerd.runtimes.kvm.options]`).
+3. First existing default path:
+   - `/etc/hanzo-kvm/configuration.toml`
+   - `/opt/hanzo-kvm/share/defaults/hanzo-kvm/configuration.toml`
+   - `/usr/share/defaults/hanzo-kvm/configuration.toml`
+   - Upstream fallback paths (`/etc/kata-containers/runtime-rs/configuration.toml`, etc.)
 
-## License
+Drop-in files in `config.d/*.toml` adjacent to the selected `configuration.toml`
+are merged in lexicographical order:
 
-The code is licensed under the Apache 2.0 license.
-See [the license file](LICENSE) for further details.
+- `50-reclaim.toml` — enables Cloud Hypervisor virtio-balloon free-page reporting (`reclaim_guest_freed_memory = true`).
+- `60-budget.toml` — enforces static sandbox sizing, cgroup containment, and per-VM CPU/memory ceilings aligned with `RuntimeClass: kvm` (`cpu: 250m`, `memory: 130Mi`).
+- `70-seccomp.toml` — enforces host VMM seccomp (`disable_seccomp = false`) and guest container seccomp (`disable_guest_seccomp = false`), locking down unsafe pod annotations and debug hooks.
 
-## Platform support
+## Build, Test & Package
 
-Kata Containers currently runs on 64-bit systems supporting the following
-technologies:
-
-| Architecture | Virtualization technology |
-|-|-|
-| `x86_64`, `amd64` | [Intel](https://www.intel.com) VT-x, AMD SVM |
-| `aarch64` ("`arm64`")| [ARM](https://www.arm.com) Hyp |
-| `ppc64le` | [IBM](https://www.ibm.com) Power |
-| `s390x` | [IBM](https://www.ibm.com) Z & LinuxONE SIE |
-
-### Hardware requirements
-
-The [Kata Containers runtime](src/runtime) provides a command to
-determine if your host system is capable of running and creating a
-Kata Container:
+All Hanzo packaging lives under [`hanzo/`](hanzo/):
 
 ```bash
-$ kata-runtime check
+# Validate TOML configs, merged drop-ins, RuntimeClass YAML, and install.sh
+make -C hanzo verify-config
+
+# Run Rust config/drop-in/CLH unit tests
+make -C hanzo test-runtime
+
+# Build the Cloud Hypervisor-only Rust runtime binary -> hanzo/dist/bin/hanzo-kvm
+make -C hanzo build-runtime
+
+# Build + verify + create release tarball -> hanzo/dist/hanzo-kvm-<version>-linux-<arch>.tar.gz
+make -C hanzo package-clh
 ```
 
-> **Notes:**
->
-> - This command runs a number of checks including connecting to the
->   network to determine if a newer release of Kata Containers is
->   available on GitHub. If you do not wish this to check to run, add
->   the `--no-network-checks` option.
->
-> - By default, only a brief success / failure message is printed.
->   If more details are needed, the `--verbose` flag can be used to display the
->   list of all the checks performed.
->
-> - If the command is run as the `root` user additional checks are
->   run (including checking if another incompatible hypervisor is running).
->   When running as `root`, network checks are automatically disabled.
+## Install on a KVM Node
 
-## Getting started
+```bash
+sudo ./hanzo/install.sh
+```
 
-New to Kata Containers? Start with the
-[Quick Start Guide](docs/quick-start-guide.md) to learn the basics and run your
-first workload, then see the [installation guide](docs/installation.md).
+`install.sh` installs `/opt/hanzo-kvm/bin/hanzo-kvm`, creates the containerd CRI
+discovery symlink `/usr/local/bin/containerd-shim-kvm-v2`, installs the Cloud
+Hypervisor default config and `config.d/` drop-ins under
+`/opt/hanzo-kvm/share/defaults/hanzo-kvm/`, and prints the containerd config
+snippet for `io.containerd.kvm.v2`.
 
-## Documentation
+Then label KVM-capable nodes and apply the `RuntimeClass`:
 
-See the [official documentation](docs) including:
+```bash
+kubectl label node <node> hanzo.ai/kvm=true
+kubectl apply -f hanzo/k8s/runtimeclass-kvm.yaml
+```
 
-- [Installation guide](docs/installation.md)
-- [Developer guide](docs/Developer-Guide.md)
-- [Design documents](docs/design)
-  - [Architecture overview](docs/design/architecture)
-  - [Architecture 4.0 overview](docs/design/architecture_4.0/architecture.md)
+## License & Attribution
 
-## Configuration
+Licensed under the [Apache License 2.0](LICENSE).
 
-Kata Containers uses a single
-[configuration file](src/runtime/README.md#configuration)
-which contains a number of sections for various parts of the Kata
-Containers system including the [runtime](src/runtime), the
-[agent](src/agent) and the [hypervisor](#hypervisors).
-
-## Hypervisors
-
-See the [hypervisors document](docs/hypervisors.md) and the
-[Hypervisor specific configuration details](src/runtime/README.md#hypervisor-specific-configuration).
-
-## Community
-
-To learn more about the project, its community and governance, see the
-[community repository](https://github.com/kata-containers/community). This is
-the first place to go if you wish to contribute to the project.
-
-## Getting help
-
-See the [community](#community) section for ways to contact us.
-
-### Raising issues
-
-Please raise an issue
-[in this repository](https://github.com/kata-containers/kata-containers/issues).
-
-> **Note:**
-> If you are reporting a security issue, please follow the [vulnerability reporting process](SECURITY.md)
-
-## Developers
-
-See the [developer guide](docs/Developer-Guide.md).
-
-### Components
-
-### Main components
-
-The table below lists the core parts of the project:
-
-| Component | Type | Description |
-|-|-|-|
-| [runtime](src/runtime) | core | Main component run by a container manager and providing a containerd shimv2 runtime implementation. |
-| [runtime-rs](src/runtime-rs) | core | The Rust version runtime. |
-| [agent](src/agent) | core | Management process running inside the virtual machine / POD that sets up the container environment. |
-| [`dragonball`](src/dragonball) | core | An optional built-in VMM brings out-of-the-box Kata Containers experience with optimizations on container workloads |
-| [documentation](docs) | documentation | Documentation common to all components (such as design and install documentation). |
-| [tests](tests) | tests | Excludes unit tests which live with the main code. |
-
-### Additional components
-
-The table below lists the remaining parts of the project:
-
-| Component | Type | Description |
-|-|-|-|
-| [packaging](tools/packaging) | infrastructure | Scripts and metadata for producing packaged binaries<br/>(components, hypervisors, kernel and rootfs). |
-| [kernel](https://www.kernel.org) | kernel | Linux kernel used by the hypervisor to boot the guest image. Patches are stored [here](tools/packaging/kernel). |
-| [osbuilder](tools/osbuilder) | infrastructure | Tool to create "mini O/S" rootfs and initrd images and kernel for the hypervisor. |
-| [kata-debug](tools/packaging/kata-debug/README.md) | infrastructure | Utility tool to gather Kata Containers debug information from Kubernetes clusters. |
-| [`agent-ctl`](src/tools/agent-ctl) | utility | Tool that provides low-level access for testing the agent. |
-| [`kata-ctl`](src/tools/kata-ctl) | utility | Tool that provides advanced commands and debug facilities. |
-| [`trace-forwarder`](src/tools/trace-forwarder) | utility | Agent tracing helper. |
-| [`ci`](.github/workflows) | CI | Continuous Integration configuration files and scripts. |
-| [`ocp-ci`](ci/openshift-ci/README.md) | CI | Continuous Integration configuration for the OpenShift pipelines. |
-| [`katacontainers.io`](https://github.com/kata-containers/www.katacontainers.io) | Source for the [`katacontainers.io`](https://www.katacontainers.io) site. |
-| [`Webhook`](tools/testing/kata-webhook/README.md) | utility | Example of a simple admission controller webhook to annotate pods with the Kata runtime class |
-
-### Packaging and releases
-
-See the [installation guide](docs/installation.md) for release tarballs, the
-`kata-deploy` Helm chart on Kubernetes, and build-from-source instructions.
-
-## General tests
-
-See the [tests documentation](tests/README.md).
-
-## Glossary of Terms
-
-See the [glossary of terms](https://github.com/kata-containers/kata-containers/wiki/Glossary) related to Kata Containers.
+Derived from [Kata Containers](https://github.com/kata-containers/kata-containers).
+See [NOTICE](NOTICE) for attribution and [UPSTREAM_README.md](UPSTREAM_README.md)
+for the original upstream README.

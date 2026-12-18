@@ -15,7 +15,11 @@ use lazy_static::lazy_static;
 lazy_static! {
     /// Default configuration file paths, vendor may extend the list
     pub static ref DEFAULT_RUNTIME_CONFIGURATIONS: Vec::<&'static str> = vec![
-        // The rust runtime specific paths
+        // Hanzo KVM primary configuration paths
+        "/etc/hanzo-kvm/configuration.toml",
+        "/opt/hanzo-kvm/share/defaults/hanzo-kvm/configuration.toml",
+        "/usr/share/defaults/hanzo-kvm/configuration.toml",
+        // Upstream fallback paths
         "/etc/kata-containers/runtime-rs/configuration.toml",
         "/usr/share/defaults/kata-containers/runtime-rs/configuration.toml",
         "/opt/kata/share/defaults/kata-containers/runtime-rs/configuration.toml",

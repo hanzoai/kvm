@@ -1,0 +1,16 @@
+# Hanzo KVM hardened drop-in: sandbox resource budget & overhead (#508)
+# Aligns static sandbox sizing and upper bounds with RuntimeClass `kvm`
+# (overhead.podFixed: cpu=250m, memory=130Mi).
+
+[hypervisor.clh]
+default_vcpus = 1
+overhead_vcpus = 0.2
+default_maxvcpus = 8
+default_memory = 512
+overhead_memory = 32
+default_maxmemory = 8192
+disable_nested_virtualization = true
+
+[runtime]
+static_sandbox_resource_mgmt = true
+sandbox_cgroup_only = true
